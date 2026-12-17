@@ -814,6 +814,8 @@ public static class ConfigDbHandler
                               //Security = t.Security,
                               Network = t.Network,
                               StreamSecurity = t.StreamSecurity,
+                              Subid = t.Subid,
+                              SubRemarks = t.SubRemarks,
                               Delay = t33?.Delay ?? 0,
                               Speed = t33?.Speed ?? 0,
                               Sort = t33?.Sort ?? 0,
@@ -839,7 +841,7 @@ public static class ConfigDbHandler
                 EServerColName.DelayVal => lstProfile.OrderBy(t => t.Delay).ToList(),
                 EServerColName.SpeedVal => lstProfile.OrderBy(t => t.Speed).ToList(),
                 EServerColName.IpInfo => lstProfile.OrderBy(t => t.IpInfo).ToList(),
-                EServerColName.SubRemarks => lstProfile.OrderBy(t => t.Subid).ToList(),
+                EServerColName.SubRemarks => lstProfile.OrderBy(t => t.SubRemarks).ToList(),
                 EServerColName.TodayDown => lstProfile.OrderBy(t => t.TodayDown).ToList(),
                 EServerColName.TodayUp => lstProfile.OrderBy(t => t.TodayUp).ToList(),
                 EServerColName.TotalDown => lstProfile.OrderBy(t => t.TotalDown).ToList(),
@@ -860,7 +862,7 @@ public static class ConfigDbHandler
                 EServerColName.DelayVal => lstProfile.OrderByDescending(t => t.Delay).ToList(),
                 EServerColName.SpeedVal => lstProfile.OrderByDescending(t => t.Speed).ToList(),
                 EServerColName.IpInfo => lstProfile.OrderByDescending(t => t.IpInfo).ToList(),
-                EServerColName.SubRemarks => lstProfile.OrderByDescending(t => t.Subid).ToList(),
+                EServerColName.SubRemarks => lstProfile.OrderByDescending(t => t.SubRemarks).ToList(),
                 EServerColName.TodayDown => lstProfile.OrderByDescending(t => t.TodayDown).ToList(),
                 EServerColName.TodayUp => lstProfile.OrderByDescending(t => t.TodayUp).ToList(),
                 EServerColName.TotalDown => lstProfile.OrderByDescending(t => t.TotalDown).ToList(),
@@ -877,7 +879,7 @@ public static class ConfigDbHandler
         {
             case EServerColName.DelayVal:
                 {
-                    var maxSort = lstProfile.Max(t => t.Sort) + 10;
+                    var maxSort = (lstProfile.Count + 1) * 10;
                     foreach (var item in lstProfile.Where(item => item.Delay <= 0))
                     {
                         ProfileExManager.Instance.SetSort(item.IndexId, maxSort);
@@ -887,7 +889,7 @@ public static class ConfigDbHandler
                 }
             case EServerColName.SpeedVal:
                 {
-                    var maxSort = lstProfile.Max(t => t.Sort) + 10;
+                    var maxSort = (lstProfile.Count + 1) * 10;
                     foreach (var item in lstProfile.Where(item => item.Speed <= 0))
                     {
                         ProfileExManager.Instance.SetSort(item.IndexId, maxSort);
@@ -1210,9 +1212,9 @@ public static class ConfigDbHandler
             {
                 return 0;
             }
-            if (item.ConfigType == EConfigType.Custom)
+            if (item.ConfigType is EConfigType.Custom or EConfigType.Outbound)
             {
-                File.Delete(Utils.GetConfigPath(item.Address));
+                FileUtils.DeleteConfigFile(item.Address);
             }
 
             await SQLiteHelper.Instance.DeleteAsync(item);
@@ -2114,15 +2116,15 @@ public static class ConfigDbHandler
         var customProfile = await SQLiteHelper.Instance.TableAsync<ProfileItem>().Where(t => t.Subid == subid && (t.ConfigType == EConfigType.Custom || t.ConfigType == EConfigType.Outbound)).ToListAsync();
         if (isSub)
         {
-            await SQLiteHelper.Instance.ExecuteAsync($"delete from ProfileItem where isSub = 1 and subid = '{subid}'");
+            await SQLiteHelper.Instance.ExecuteAsync("delete from ProfileItem where isSub = 1 and subid = ?", subid);
         }
         else
         {
-            await SQLiteHelper.Instance.ExecuteAsync($"delete from ProfileItem where subid = '{subid}'");
+            await SQLiteHelper.Instance.ExecuteAsync("delete from ProfileItem where subid = ?", subid);
         }
         foreach (var item in customProfile)
         {
-            File.Delete(Utils.GetConfigPath(item.Address));
+            FileUtils.DeleteConfigFile(item.Address);
         }
 
         return 0;
@@ -2317,10 +2319,17 @@ public static class ConfigDbHandler
                 }
             case EMove.Position:
                 {
-                    var removeItem = rules[index];
+                    if (pos < 0 || pos >= count)
+                    {
+                        return -1;
+                    }
+                    if (pos == index)
+                    {
+                        return 0;
+                    }
                     var item = JsonUtils.DeepCopy(rules[index]);
+                    rules.RemoveAt(index);
                     rules.Insert(pos, item);
-                    rules.Remove(removeItem);
                     break;
                 }
         }
@@ -3213,7 +3222,7 @@ public static class ConfigDbHandler
             {
                 var extra = item.GetProtocolExtra();
 
-                extra = extra with { GroupType = nameof(item.ConfigType) };
+                extra = extra with { GroupType = item.ConfigType.ToString() };
                 groupItems.TryGetValue(item.IndexId, out var groupItem);
                 if (groupItem != null && !groupItem.NotHasChild())
                 {
