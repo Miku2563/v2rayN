@@ -172,7 +172,7 @@ public class DownloaderHelper : IDisposable
                 throw new IOException("Speed test returned no data.");
             }
 
-            using var stopwatch = Stopwatch.StartNew();
+            var stopwatch = Stopwatch.StartNew();
 
             long totalBytes = 0;
             var samples = new Queue<(long Milliseconds, long Bytes)>();
