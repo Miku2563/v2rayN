@@ -681,7 +681,7 @@ public class SpeedtestService(Config config, Func<SpeedTestResult, Task> updateF
         // 取消只代表用户取消;测速时长由 maxDuration 控制,到时间正常返回最终结果
         await downloadHandle.DownloadDataAsync(url, async (success, msg) =>
         {
-            if (decimal.TryParse(msg, NumberStyles.Number, CultureInfo.InvariantCulture, out var dec) && dec > 0)
+            if (decimal.TryParse(msg, NumberStyles.Number, CultureInfo.InvariantCulture, out var dec) && dec >= 0)
             {
                 ProfileExManager.Instance.SetTestSpeed(it.IndexId, dec);
             }
